@@ -16,7 +16,7 @@
 
 **Not yet tested in game on 1.7.104.**
 
-## 1.1.0 (unreleased)
+## 1.1.0 (released on Nexus)
 
 **Skyrim SE 1.5.97 support**, from the same DLL. AE 1.6.1170 behaviour is unchanged.
 
