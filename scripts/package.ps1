@@ -10,7 +10,7 @@ $version = (Select-String -Path (Join-Path $root 'xmake.lua') -Pattern "^set_ver
 if (-not $version) { throw 'no set_version in xmake.lua' }
 
 # Always release, whatever the tree was last configured for.
-xmake f -P . -y -p windows -a x64 -m release --skyrim_ae=y --skyrim_se=n --skyrim_vr=n
+xmake f -P . -y -p windows -a x64 -m release --skyrim_se=y --skyrim_ae=y --skyrim_vr=n
 if ($LASTEXITCODE -ne 0) { throw 'configure failed' }
 
 $started = Get-Date
@@ -20,6 +20,10 @@ xmake build -P . -y locktest
 if ($LASTEXITCODE -ne 0) { throw 'lock test build failed' }
 xmake run -P . locktest
 if ($LASTEXITCODE -ne 0) { throw 'lock test failed' }
+xmake build -P . -y runtimetest
+if ($LASTEXITCODE -ne 0) { throw 'runtime test build failed' }
+xmake run -P . runtimetest
+if ($LASTEXITCODE -ne 0) { throw 'runtime test failed' }
 
 $dll = Join-Path $root 'build\windows\x64\release\CombatGroupDeadlockFix.dll'
 $dllInfo = Get-Item $dll

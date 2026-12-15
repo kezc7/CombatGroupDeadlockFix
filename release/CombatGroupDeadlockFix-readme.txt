@@ -1,5 +1,6 @@
-Combat Group Deadlock Fix 1.0.1
-Skyrim AE 1.6.1170 only - needs SKSE64 and Address Library for SKSE Plugins
+Combat Group Deadlock Fix 1.1.0
+Skyrim AE 1.6.1170 and SE 1.5.97 (one DLL for both) - needs SKSE64 and
+Address Library for SKSE Plugins for your game version
 
 Fixes a freeze in the vanilla engine (a deadlock) that can happen as a fight
 breaks out.
@@ -34,7 +35,8 @@ only happens after the lock has been held for half a second, which in the
 unmodified game would have been a freeze or a long stall.
 
 SAFETY
-- It only loads on Skyrim 1.6.1170.
+- It only loads on Skyrim 1.6.1170 and 1.5.97, and uses the code it checked
+  for the one you run.
 - Before changing anything, it fingerprints all of the game code it relies
   on. If anything differs (another game version, or another mod changed the
   same code), it leaves the game alone and says why in its log.
@@ -46,15 +48,22 @@ into Skyrim's Data\SKSE\Plugins folder. Remove it the same way.
 
 LOG
 Documents\My Games\Skyrim Special Edition\SKSE\CombatGroupDeadlockFix.log
-- "installed at SkyrimSE+803DF0 ...": working.
-- "not installed ...", with the lines above it: the game code isn't as
-  expected, and nothing was changed.
+- "installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170) ..." or
+  "installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97) ...": working.
+- "not installed: this fix is inactive ...": the game code it relies on
+  isn't the original, so it left your game alone. Nothing is broken; the
+  game is safe to play, just without this fix. The lines above it say why:
+  - "it has been hooked: it now jumps into SomeMod.dll": that mod changed
+    the same game code. The two can't both be active; this one steps aside.
+  - "the code itself differs": your SkyrimSE.exe isn't the original 1.6.1170
+    or 1.5.97 build (a modified or repacked copy).
+  If you report it, paste those lines: they're all that's needed.
 - "gave up after ... ms waiting for a combat group's lock ...": a combat group
   was locked for half a second or more. Most likely the freeze this fixes.
 - "waited ... ms for a combat group's lock, then got it": a slow moment that
   the fix didn't need to step in for.
 No log file at all: SKSE didn't load the plugin. Check skse64.log for the
-reason; on any version other than 1.6.1170, that's expected.
+reason; on any version other than 1.6.1170 or 1.5.97, that's expected.
 
 TROUBLESHOOTING
 - Still freezing in combat? Keep CombatGroupDeadlockFix.log and a crash or
@@ -67,7 +76,8 @@ Works alongside other freeze and crash fixes, including Skyrim Freeze Fix NG
 and Interrupt Package Deadlock Fix, which fix different freezes. If another
 mod changes the same game code, this one refuses to install and logs it.
 
-Not for Skyrim SE 1.5.97, other AE versions, or VR.
+Not for other AE versions (1.6.640, 1.6.1130 and so on), 1.7.x, or VR.
+SE 1.5.97 support is new in 1.1.0: please report how it goes.
 
 GPL-3.0-or-later with the Modding Exception (CombatGroupDeadlockFix-LICENSE.txt
 and CombatGroupDeadlockFix-EXCEPTIONS.md). Source and technical notes:

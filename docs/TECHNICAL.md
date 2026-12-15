@@ -1,13 +1,13 @@
 # Combat Group Deadlock Fix: technical notes
 
-> Version names: "1.0" in this document is the private development build of 2026-10-09 and "1.1" is the audited code, released publicly as **1.0.0**.
+> Version names: "1.0" and "1.1" (two parts) in this document are development builds: the private build of 2026-10-09 and the audited code, released publicly as **1.0.0**. Release numbers have three parts: 1.0.0, 1.0.1 and **1.1.0**, which adds SE 1.5.97.
 
-Skyrim AE **1.6.1170** only (`SkyrimSE.exe` 1.6.1170.0). Every number written as an ID is an Address Library ID; RVAs are offsets from the start of the executable.
+Skyrim AE **1.6.1170** and, from 1.1.0, SE **1.5.97**, from one DLL. Nothing else. Every number written as an ID is an Address Library ID for its runtime; RVAs are offsets from the start of the executable. Sections before [SE 1.5.97](#se-1597) use AE IDs.
 
 ## How this was established
 
 Everything below comes from the 1.6.1170 machine code, not from names or comments.
-- The executable's code section is encrypted on disk (SteamStub). It was decrypted locally, for reading only: the stub header's `0xC0DEC0DF` signature, AES key and IV were used, and the result was confirmed by every function disassembling into clean, `int3`-padded code.
+- The executable's code section is encrypted on disk (SteamStub). For the 1.0.0 audit it was decrypted locally, for reading only, and the result was confirmed by every function disassembling into clean, `int3`-padded code. That is no longer done: from 1.1.0, game code is read only from inside the running game, by `tools/probe` (see [SE 1.5.97](#se-1597)). Its AE self-check re-read every AE value used here from the running 1.6.1170 game and matched all of them (15 checks, PASS).
 - The result matches, byte for byte, every pattern 1.0 had read from the running game on 2026-10-09.
 - IDs were resolved with the Address Library database `versionlib-1-6-1170-0.bin`. Imports were resolved through the executable's import table: `175063` is `KERNEL32!GetCurrentThreadId`, and `175091` is `KERNEL32!Sleep`.
 - The code the plugin depends on is fingerprinted in [`src/GameFingerprints.h`](../src/GameFingerprints.h): each function's length and FNV-1a 64 hash. Install hashes the live game and patches only on a match. None of those ranges contain base relocations, so the fingerprints are the same wherever the game loads. No game code is included.
@@ -131,13 +131,67 @@ The answer is "not a target" (0) only when the group's lock was write-held witho
 | Only hook the `38571` call sites in `37534` | Narrower, so other callers keep vanilla behaviour. But any other reader that holds an AI-data lock and calls `44706` would still deadlock, and the hooks would sit at three call sites instead of one entry point. **Not chosen.** The global replacement only behaves differently after a 500 ms write hold. |
 | **Bounded read-lock in `44706` (kept)** | Breaks the cycle on the side whose output is one transient query. Leaves every lock state as the game's lock would. Fingerprint-checked at install. |
 
+## SE 1.5.97
+
+The same deadlock exists in 1.5.97, and the replaced function is the same. Both were found in the running game with `tools/probe`, a log-only plugin (it patches nothing), run on both runtimes on 2026-10-17. Its AE run re-found every AE value above and passed its self-check (15 checks). Its dumps were disassembled offline and compared side by side, with call targets and RIP-relative addresses normalised.
+
+**The replaced function and what it depends on**
+
+| | AE 1.6.1170 | SE 1.5.97 | Compared |
+|---|---|---|---|
+| The check | `44706` (RVA `0x803DF0`) | `43484` (`0x76A5E0`) | Same instructions (0 differ); found from `IsCombatTarget` and, separately, by its shape |
+| Length, FNV-1a 64 | `0xA6`, `3239568B6498E700` | `0xA6`, `25F74E238D4EC1D6` | Only the call displacements differ |
+| Group lock, targets data, count, stride, handle | `+0x160`, `+0x08`, `+0x18`, `0xA8`, `+0` | the same | Read from the instructions |
+| Calls: LockForRead, handle, UnlockForRead | `+0x2E`, `+0x3C`, `+0x8C` | the same | |
+| Return | `movzx eax, dil` | the same | |
+| Handle helper | `37476` | `36477` | 0 differ |
+| `Actor::IsCombatTarget` (tail-jumps to the check) | `38571` | `37618` | 0 differ (CommonLib's pair confirmed) |
+| `LockForRead` | `68233`, `0x70` | `66976`, `0x70` | 0 differ; imports `GetCurrentThreadId` at `+0x9`, `Sleep` at `+0x4D` on both |
+| `LockForWrite` | `68234`, `0x7E` | `66977`, `0x7E` | 0 differ; same imports at `+0xD`, `+0x55` |
+| `UnlockForRead` | `68239`, `0x05` | `66982`, `0x05` | The same 5 bytes |
+| `UnlockForWrite` | `68240`, `0x1A` | `66983`, **`0x1C`** | See below |
+| Callers of the check | 11 calls, 2 tail jumps | 10 calls, 2 tail jumps | All callers found test `al` |
+
+**Every difference found:**
+- **`UnlockForWrite`:** AE tests `count == 0x80000001` (`cmp eax, 0x80000001`); SE tests `count - 1 == 0x80000000` (`dec eax; cmp eax, 0x80000000`), so it is 2 bytes longer. That is the same condition for every 32-bit count (`tests/runtimetest` checks all 2^32), and both branches are otherwise identical. The lock behaves the same.
+- **Call displacements and RIP-relative addresses** differ throughout, as the functions sit at different addresses. That is why every SE fingerprint except `UnlockForRead`'s differs from AE's.
+- **Actor fields are 8 bytes lower on SE** in the code around the deadlock: `+0xC8 → +0xC0` and `+0xE8 → +0xE0` in the walk's per-entry function, and the actor's process at `+0xF8 → +0xF0`. This is the pre-1.6.629 layout change. None of these is used by the replacement; its offsets are inside `CombatGroup`, which is the same.
+- **Some functions are split differently.** AE inlines the knowledge walk in `39578` and the write-locked tail in `44704`; SE calls helpers for both (below).
+- **No absolute addresses** appear in the fingerprinted SE ranges (every operand is RIP-relative or an immediate), so no base relocation touches them and the fingerprints hold wherever the game loads.
+
+**The deadlock on SE**
+
+| | AE 1.6.1170 | SE 1.5.97 |
+|---|---|---|
+| Thread A: `StartCombat` | `38561` → `33228` (`+0x42F`) | `37608` → `32481` (`+0x434`) |
+| Read-locks the group (`+0x160`), calls the check, then write-locks the group | `44704` (`+0x53`, `+0x5F`, `+0xBB`) | `43482` (`+0x40`, `+0x4C`, `+0xA8`) |
+| While holding the group's write lock | `+0x2E5` → `37759` | `+0xDF` → `43563` → `36743` |
+| Write-locks the actor's AI-data lock | `39515`: `mov rcx,[r14+0x10]; add rcx,0x238; call LockForWrite` | `38505`: `mov rcx,[rbp+0x10]; add rcx,0x238; call LockForWrite` |
+| Thread B: holds that lock's read side over the knowledge walk | `39578` (inline: `lea rbx,[rax+0x238]`) | `38560` → `27995` (through the accessor `38604`: `mov rax,[rcx+0x10]; add rax,0x238`, the same as AE's `39635`) |
+| Knowledge list | `[process+0x10]+0x220` | the same (accessor `38605`, as AE's `39636`) |
+| Per entry | `27293` → `37533` → `37534` → `38571` → **`44706`** | `26620` → `36533` → `36534` → `37618` → **`43484`** |
+
+`37759`/`36743` and `39515`/`38505` are the same code with different register allocation: each takes the actor's process and write-locks `[process+0x10]+0x238`. `38560` is identified as `39578`'s twin by its callers, which pair one for one with `39578`'s (`39108`/`38150`, `39110`/`38152`, `39209`/`38249`, `39637`/`38606`, with similar sizes). It builds the same per-entry functor as `39578` before calling `27995`.
+
+One thing is inferred, not read: the probe's window of `38560` doesn't include where it sets the register it passes to `27995`. That it is the actor's process follows from `39578`, which uses that register the same way, and from `27995` using it only as `[x+0x10]+0x238` and `+0x220`, the process data's lock and list.
+
+The plugin picks the table for the running game ([`src/GameFingerprints.h`](../src/GameFingerprints.h)). Everything else, including the replacement and the give-up policy, is shared.
+
 ## Install checks
 
 All of these must pass, or nothing is patched and each failed check is logged:
-- SKSE loads the plugin only on 1.6.1170. It declares that one runtime as compatible, with no Address Library version independence. `SKSEPlugin_Load` checks the runtime again before anything else.
-- All `0xA6` bytes of `44706` match.
-- Its three calls go to `68233`, `37476` and `68239`.
-- All bytes of `68233`, `68234`, `68239` and `68240` match. The replacement shares their protocol, so if another mod changed any of them, the plugin must not install.
+- The plugin loads only on 1.6.1170 and 1.5.97. The AE loader reads `SKSEPlugin_Version`, which declares 1.6.1170 as its only compatible runtime, with no Address Library version independence. The SE loader asks `SKSEPlugin_Query`, which accepts only 1.5.97 (and not the editor). `SKSEPlugin_Load` checks the runtime again, exactly, before anything else, and picks that runtime's table.
+- The check's fingerprint (all `0xA6` bytes) matches: `44706` on AE, `43484` on SE.
+- Its three calls go to that runtime's `LockForRead`, handle helper and `UnlockForRead`.
+- The fingerprints of all four lock functions match. The replacement shares their protocol, so if another mod changed any of them, the plugin must not install.
+
+When a check fails, the log says why ([`src/Explain.h`](../src/Explain.h)), so a player's first report is enough:
+- **Function hooked:** if the function now starts with a jump (`jmp rel32`, `jmp rel8`, `jmp [rip+d]`, or `mov <any register>, imm64; jmp <that register>`), the plugin follows it through up to four hops, trampolines included, and names the DLL it lands in. If the hook leads into code generated at runtime outside any DLL, the log says so and shows its first 16 bytes.
+  - The first SE report this produced was a `mov rdx, imm64; jmp rdx` hook on `UnlockForWrite` (`66983`), leading into runtime-generated code. 1.1.0's first decoder didn't know that form and reported "the code itself differs"; it is decoded now.
+- **Call site rewritten:** a call site that now calls somewhere else is followed the same way.
+- **Code differs, no hook:** the log says "the code itself differs", which points to a different or modified `SkyrimSE.exe`.
+- **Bytes for a report:** a second line gives the hash and first 16 bytes found, or a call site's 5 bytes. This goes only to the player's own log; nothing is stored in the repository or the DLL.
+- **Executable identity:** every launch logs `SkyrimSE.exe`'s PE timestamp and image size, so logs from two players can be compared.
 
 Nothing is written to saves. Another plugin that patches `44706` after this one will see a `jmp`, and its own checks decide what it does.
 
@@ -145,7 +199,7 @@ Nothing is written to saves. Another plugin that patches `44706` after this one 
 
 ### `tests/locktest.cpp`: simulation, not the game
 
-This copies the four lock functions' bytes (the same bytes `Install()` requires) into executable memory. Their two KERNEL32 imports are pointed at this process's. It then runs:
+This runs the bounded reader against a C++ model of the game's lock, written from the behaviour above (the same on both runtimes). No game code is used. It runs:
 - the same lock word as the modelled game lock, single-threaded: free, 5 readers, `0x0FFFFFFE` and `0x0FFFFFFF` readers, written by this thread, nested twice;
 - uncontended and nested (read under own write);
 - 12 simultaneous readers, mixing the game's and ours;
@@ -168,13 +222,30 @@ xmake build locktest
 xmake run locktest
 ```
 
-It shows that the bounded reader and the game's lock code agree. It does **not** show anything about how the game uses these locks, or that the deadlock is fixed.
+It shows that the bounded reader and the modelled lock agree. It does **not** show anything about how the game uses these locks, or that the deadlock is fixed.
+
+### `tests/runtimetest.cpp`: the per-runtime tables
+
+IDs, lengths and hashes only; no game code. It checks:
+- FNV-1a 64 against its published test vectors;
+- the AE table is exactly 1.0.1's (so AE behaviour is unchanged);
+- the SE table holds the probe's values;
+- the call offsets lie inside the check, in order;
+- a table is picked for 1.6.1170 and 1.5.97 only (not 1.6.640, 1.6.1130, 1.6.1179, 1.5.80, 1.5.39, VR 1.4.15 or 1.7.104);
+- SE's `UnlockForWrite` condition equals AE's for all 2^32 counts;
+- the hook decoder reads every jump form above, from made-up bytes;
+- the explanations, run on hooks and code the test builds in its own memory (an SKSE-style trampoline, `mov rax; jmp rax`, `mov rdx; jmp rdx`, a hook into runtime-generated code, a rewritten call site, plain different code, a jump to unmapped memory), name the right DLL, describe the runtime code, or say the code differs.
+
+```
+xmake build runtimetest
+xmake run runtimetest
+```
 
 ### In-game test plan
 
-Use 1.6.1170 with SKSE and Address Library. Keep `CombatGroupDeadlockFix.log` from each session.
+Use 1.6.1170 or 1.5.97 with SKSE and Address Library. On 1.5.97 every step matters more: nothing has been run there yet. Keep `CombatGroupDeadlockFix.log` from each session.
 
-1. **Install check.** Load a save. The log shows `installed at SkyrimSE+803DF0` and no errors. Repeat with the plugin removed, and with it on a different runtime: SKSE's own log should show it isn't loaded there.
+1. **Install check.** Load a save. The log shows `installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170)` on AE, or `installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97)` on SE, and no errors. Repeat with the plugin removed, and with it on a different runtime: SKSE's own log should show it isn't loaded there.
 2. **Large battles.** Run 20 or more NPCs against each other: Whiterun or Solitude civil war sieges, a giant camp with followers, or summoned armies. Run 10 or more battles.
 3. **Followers.** Use 3 or more followers (if a follower framework allows it), entering and leaving combat repeatedly.
 4. **Combat start and end.** Aggro and flee repeatedly; yield, use calm effects, and fight in stealth (detection changes).
@@ -194,7 +265,7 @@ Please report any give-up followed by broken combat behaviour, any freeze with t
 
 ```
 git submodule update --init --recursive
-xmake f -P . -y -p windows -a x64 -m release --skyrim_ae=y --skyrim_se=n --skyrim_vr=n
+xmake f -P . -y -p windows -a x64 -m release --skyrim_se=y --skyrim_ae=y --skyrim_vr=n
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
@@ -202,3 +273,15 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 - configures release, builds the plugin and `locktest`, and runs `locktest`;
 - refuses a DLL older than the sources, or one whose file version doesn't match `xmake.lua`;
 - writes `dist/CombatGroupDeadlockFix-<version>.zip`.
+
+## Verification status
+
+| Kind | What |
+|---|---|
+| Source review | All of `src/` and `tests/`, plus the CommonLib parts used (`SKSE::Init`, `Trampoline::write_branch`, `PluginVersionData`). |
+| Static (AE, 1.0.0 audit) | Lock functions, the check, its callers and the deadlock chain, from the decrypted 1.6.1170 code (no longer done). |
+| Probe (log-only, in game) | AE 1.6.1170: every value used here, self-check PASS (15 checks). SE 1.5.97: the tables and the deadlock chain in [SE 1.5.97](#se-1597). |
+| Built DLL | Exports `SKSEPlugin_Version`, `SKSEPlugin_Query`, `SKSEPlugin_Load`; version block: `versionIndependence = 0`, compatible runtime 1.6.1170 only. The compiled replacement does the same memory operations, calls and returns as 1.0.1's. |
+| Unit tests | `locktest` 61 checks (lock model, both runtimes' behaviour); `runtimetest` 63 checks. All passing. |
+| Debugger | The freeze snapshot that found the deadlock (AE, 2026-10-09). |
+| In game | 1.0.x on 1.6.1170. 1.1.0: not yet run on either runtime; on 1.5.97 nothing has run but the probe. |

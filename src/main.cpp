@@ -1,4 +1,4 @@
-// Combat Group Deadlock Fix (Skyrim AE 1.6.1170, SKSE).
+// Combat Group Deadlock Fix (Skyrim AE 1.6.1170 and SE 1.5.97, SKSE).
 //
 // A vanilla engine deadlock, traced in the author's game on 2026-10-09 (a debugger
 // snapshot of the frozen process, then the code read from the running game):
@@ -28,19 +28,31 @@
 // same thread then gives up at once (thread B asks once per knowledge entry),
 // so the hitch stays short. Nothing else in the game is changed. GameLock.h
 // has the lock; docs/TECHNICAL.md has the evidence.
+//
+// 1.1.0 (2026-10-17): SE 1.5.97 as well, from the same DLL. The same deadlock
+// is there, read from the running SE game with tools/probe and checked against
+// AE's in the same probe: thread A is StartCombat 37608 -> 32481 -> 43482,
+// which holds the group's write lock (+0x160) while 43563 -> 36743 -> 38505
+// write-locks the actor's AI-data lock ([process + 0x10] + 0x238); thread B
+// is 38560, which calls 27995 to walk the knowledge list under that lock's
+// read side, ending in 43484 -- 44706's twin, instruction for instruction,
+// with the same offsets. GameFingerprints.h has both runtimes' tables.
 
 #include "pch.h"
 
 #include <atomic>
 #include <cstring>
+#include <format>
+#include <string>
 
+#include "Explain.h"
 #include "GameFingerprints.h"
 #include "GameLock.h"
 
 namespace
 {
     constexpr std::string_view kName = "CombatGroupDeadlockFix";
-    constexpr REL::Version kVersion{ 1, 0, 1, 0 };
+    constexpr REL::Version kVersion{ 1, 1, 0, 0 };
 
     // Half a second: far beyond any write hold in normal play (a hold that
     // long is already a visible hitch), short enough that the deadlock costs
@@ -55,7 +67,7 @@ namespace
     constexpr std::uint64_t kSlowWaitMs = 100;
 
     using GetHandleFn = std::uint32_t* (*)(RE::TESObjectREFR*, std::uint32_t*);
-    GetHandleFn g_getHandle = nullptr;  // ID 37476, as 44706 calls it
+    GetHandleFn g_getHandle = nullptr;  // AE 37476 / SE 36477, as the check calls it
 
     std::atomic<std::uint32_t> g_giveUps{ 0 };
     std::atomic<std::uint32_t> g_quickGiveUps{ 0 };
@@ -67,8 +79,8 @@ namespace
         return a_count <= 20 || a_count % 100 == 0;
     }
 
-    // ID 44706, (CombatGroup*, actor) -> is the actor in the group's target
-    // list. Same reads as the game's: the lock at +0x160, the targets' data at
+    // AE 44706 / SE 43484, (CombatGroup*, actor) -> is the actor in the
+    // group's target list. Same reads as the game's: the lock at +0x160, the targets' data at
     // +0x08 and count at +0x18, 0xA8 bytes each, handle first. Returns 0 or 1
     // in all of eax, as the game's does (movzx eax, dil).
     std::uint32_t IsGroupTarget(std::uint8_t* a_group, RE::TESObjectREFR* a_actor)
@@ -123,50 +135,71 @@ namespace
         return a_site + 5 + rel == a_target;
     }
 
-    void Install()
+    void Install(const cgdf::code::Runtime& a_runtime)
     {
-        const auto function = REL::Relocation<std::uintptr_t>{ REL::ID(44706) }.address();
-        const auto lockForRead = REL::Relocation<std::uintptr_t>{ REL::ID(68233) }.address();
-        const auto lockForWrite = REL::Relocation<std::uintptr_t>{ REL::ID(68234) }.address();
-        const auto unlockForRead = REL::Relocation<std::uintptr_t>{ REL::ID(68239) }.address();
-        const auto unlockForWrite = REL::Relocation<std::uintptr_t>{ REL::ID(68240) }.address();
-        const auto getHandle = REL::Relocation<std::uintptr_t>{ REL::ID(37476) }.address();
+        const auto at = [](std::uint64_t a_id) { return REL::Relocation<std::uintptr_t>{ REL::ID(a_id) }.address(); };
+        const auto function = at(a_runtime.isGroupTarget.id);
+        const auto lockForRead = at(a_runtime.lockForRead.id);
+        const auto lockForWrite = at(a_runtime.lockForWrite.id);
+        const auto unlockForRead = at(a_runtime.unlockForRead.id);
+        const auto unlockForWrite = at(a_runtime.unlockForWrite.id);
+        const auto getHandle = at(a_runtime.getHandle);
 
-        // All of 44706, and all four lock functions whose protocol the
-        // replacement has to share, must be exactly as in 1.6.1170: their
-        // fingerprints (length and hash) must match.
+        // All of the check, and all four lock functions whose protocol the
+        // replacement has to share, must be exactly as verified for this
+        // runtime: their fingerprints (length and hash) must match.
         struct Check
         {
-            const char* what;
-            bool        ok;
+            std::string                     what;
+            bool                            ok;
+            std::uintptr_t                  address;      // the function, or the call site
+            const cgdf::code::Fingerprint*  fingerprint;  // null for a call site
+        };
+        const auto named = [](std::string_view a_what, std::uint64_t a_id) { return std::format("{} (ID {})", a_what, a_id); };
+        const auto function_ = [&](std::string_view a_what, const cgdf::code::Function& a_function, std::uintptr_t a_address) {
+            return Check{ named(a_what, a_function.id), cgdf::code::Matches(a_address, a_function.fingerprint), a_address, &a_function.fingerprint };
+        };
+        const auto call = [&](std::string a_what, std::size_t a_offset, std::uintptr_t a_target) {
+            return Check{ std::move(a_what), CallsTo(function + a_offset, a_target), function + a_offset, nullptr };
         };
         const Check checks[] = {
-            { "combat group check (ID 44706)", cgdf::code::Matches(function, cgdf::code::kIsGroupTarget) },
-            { "its call to LockForRead", CallsTo(function + cgdf::code::kIsGroupTargetCallLockForRead, lockForRead) },
-            { "its call to the handle function (ID 37476)", CallsTo(function + cgdf::code::kIsGroupTargetCallGetHandle, getHandle) },
-            { "its call to UnlockForRead", CallsTo(function + cgdf::code::kIsGroupTargetCallUnlockForRead, unlockForRead) },
-            { "LockForRead (ID 68233)", cgdf::code::Matches(lockForRead, cgdf::code::kLockForRead) },
-            { "LockForWrite (ID 68234)", cgdf::code::Matches(lockForWrite, cgdf::code::kLockForWrite) },
-            { "UnlockForRead (ID 68239)", cgdf::code::Matches(unlockForRead, cgdf::code::kUnlockForRead) },
-            { "UnlockForWrite (ID 68240)", cgdf::code::Matches(unlockForWrite, cgdf::code::kUnlockForWrite) },
+            function_("combat group check", a_runtime.isGroupTarget, function),
+            call("its call to LockForRead", cgdf::code::kIsGroupTargetCallLockForRead, lockForRead),
+            call(named("its call to the handle function", a_runtime.getHandle), cgdf::code::kIsGroupTargetCallGetHandle, getHandle),
+            call("its call to UnlockForRead", cgdf::code::kIsGroupTargetCallUnlockForRead, unlockForRead),
+            function_("LockForRead", a_runtime.lockForRead, lockForRead),
+            function_("LockForWrite", a_runtime.lockForWrite, lockForWrite),
+            function_("UnlockForRead", a_runtime.unlockForRead, unlockForRead),
+            function_("UnlockForWrite", a_runtime.unlockForWrite, unlockForWrite),
         };
         bool ok = true;
         for (const auto& check : checks) {
-            if (!check.ok) {
-                SKSE::log::error("the game's {} isn't as expected (another mod changed it?)", check.what);
-                ok = false;
+            if (check.ok) {
+                continue;
+            }
+            ok = false;
+            // The first line says why; the second has what was found, for a report.
+            SKSE::log::error("the game's {} isn't the original {} code: {}", check.what, a_runtime.name, cgdf::diag::Explain(check.address, check.fingerprint == nullptr));
+            if (check.fingerprint) {
+                const auto size = check.fingerprint->size;
+                SKSE::log::error("    found {:X} bytes hashing to {:016X} (expected {:016X}); they start {}",
+                                 size, cgdf::code::Fnv1a64(reinterpret_cast<const std::uint8_t*>(check.address), size),
+                                 check.fingerprint->hash, cgdf::diag::Hex(check.address, (std::min)(size, std::size_t{ 16 })));
+            } else {
+                SKSE::log::error("    found {} at SkyrimSE+{:X}", cgdf::diag::Hex(check.address, 5), check.address - REL::Module::get().base());
             }
         }
         if (!ok) {
-            SKSE::log::error("not installed: the game has been left unchanged");
+            SKSE::log::error("not installed: this fix is inactive, and the game has been left unchanged and is safe to play "
+                             "(see \"Log\" in the readme or on the mod page)");
             return;
         }
 
         g_getHandle = reinterpret_cast<GetHandleFn>(getHandle);
         SKSE::AllocTrampoline(14);
         SKSE::GetTrampoline().write_branch<5>(function, &IsGroupTarget);
-        SKSE::log::info("installed at SkyrimSE+{:X} (ID 44706): a combat group's lock is waited for {} ms at most",
-                        function - REL::Module::get().base(), kPolicy.giveUpAfterMs);
+        SKSE::log::info("installed at SkyrimSE+{:X} (ID {}, {}): a combat group's lock is waited for {} ms at most",
+                        function - REL::Module::get().base(), a_runtime.isGroupTarget.id, a_runtime.name, kPolicy.giveUpAfterMs);
     }
 }
 
@@ -178,7 +211,8 @@ namespace
         version.PluginVersion(kVersion);
         version.PluginName(kName);
         version.AuthorName("KezC7");
-        // Only the runtime this was verified on; SKSE won't load it on others.
+        // The AE loader reads this: only the AE runtime this was verified on.
+        // (The SE loader asks SKSEPlugin_Query instead.)
         version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170 });
         version.UsesNoStructs();
         return version;
@@ -187,23 +221,39 @@ namespace
 
 SKSE_PLUGIN_VERSION = MakePluginVersionData();
 
+// Only the SE and VR loaders call this (the AE loader reads
+// SKSEPlugin_Version): accept SE 1.5.97, decline everything else.
 SKSE_EXPORT bool SKSEPlugin_Query(const SKSE::QueryInterface* a_skse, SKSE::PluginInfo* a_info)
 {
     a_info->infoVersion = SKSE::PluginInfo::kVersion;
     a_info->name = kName.data();
     a_info->version = kVersion.pack();
-    return a_skse->RuntimeVersion() == SKSE::RUNTIME_SSE_1_6_1170;  // only older SKSEs (SE 1.5.97) ask this
+    return !a_skse->IsEditor() && a_skse->RuntimeVersion() == SKSE::RUNTIME_SSE_1_5_97;
 }
 
 extern "C" __declspec(dllexport) bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
 {
-    // Checked before SKSE::Init, which would load the Address Library for
-    // whatever runtime this is.
-    if (a_skse->RuntimeVersion() != SKSE::RUNTIME_SSE_1_6_1170) {
+    // Only the two runtimes this was verified on, exactly -- checked before
+    // SKSE::Init, which would load the Address Library for whatever runtime
+    // this is. (SKSE's own log records the plugin as not loaded.)
+    const auto runtime = a_skse->RuntimeVersion();
+    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != SKSE::RUNTIME_SSE_1_5_97) {
+        return false;
+    }
+    const auto* table = cgdf::code::ForGame(runtime.major(), runtime.minor(), runtime.patch());
+    if (!table) {
         return false;
     }
     REL::Module::reset();
     SKSE::Init(a_skse);  // logs the name and version
-    Install();
+    {
+        // Which executable this is, so two players' logs can be compared:
+        // the PE header's timestamp and image size differ between builds.
+        const auto base = REL::Module::get().base();
+        const auto nt = base + *reinterpret_cast<const std::uint32_t*>(base + 0x3C);
+        SKSE::log::info("on Skyrim {} (SkyrimSE.exe: PE timestamp {:08X}, image size {:X})", runtime.string("."),
+                        *reinterpret_cast<const std::uint32_t*>(nt + 8), *reinterpret_cast<const std::uint32_t*>(nt + 24 + 56));
+    }
+    Install(*table);
     return true;
 }
