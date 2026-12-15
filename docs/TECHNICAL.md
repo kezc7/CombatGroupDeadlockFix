@@ -177,11 +177,29 @@ One thing is inferred, not read: the probe's window of `38560` doesn't include w
 
 The plugin picks the table for the running game ([`src/GameFingerprints.h`](../src/GameFingerprints.h)). Everything else, including the replacement and the give-up policy, is shared.
 
+## AE 1.7.104
+
+1.7.104 uses 1.6.1170's Address Library IDs (Address Library format 5). On 2026-12-15 both games' decrypted code was copied from the running processes (read-only), and each function was disassembled from both copies with every call and data target replaced by the Address Library ID it falls in. In the 1.6.1170 copy, the first 5 bytes of `44706` were this fix's own hook; with them restored the function hashes to the 1.6.1170 table's value (`3239568B6498E700`), so the comparison is of the original code.
+
+| ID | Length | 1.6.1170 vs 1.7.104 |
+|---|---|---|
+| `44706` (the check) | `0xA6` | Same instructions. RVA `0x818C50` on 1.7.104. FNV-1a 64 `CA0433EFBAF0A7B1` (call displacements moved). Calls at `+0x2E`, `+0x3C`, `+0x8C` reach `68233`, `37476`, `68239` |
+| `68233` `LockForRead` | `0x70` | Same instructions; `D5E21A50D9A54081` (its `GetCurrentThreadId` and `Sleep` imports moved) |
+| `68234` `LockForWrite` | `0x7E` | Same instructions; `930339D0D28A73BF` (imports moved) |
+| `68239` `UnlockForRead` | `0x05` | The same bytes |
+| `68240` `UnlockForWrite` | `0x1A` | The same bytes |
+| `37476` (handle helper) | `0x3C` | Same instructions |
+| Thread A: `38561`, `33228`, `44704`, `37759`, `39515` | | Same instructions |
+| Thread B: `39578`, `27293`, `37533`, `37534`, `38571` | | Same instructions |
+| `28722` (the walk's other caller) | | Same instructions |
+
+The log-only probe (`tools/probe` 0.4.0) ran in the 1.7.104 game the same morning. It found the check by its callers and by its shape, the group lock at `+0x160`, the AI-data lock at `+0x238`, the reader `44704` and the write path `37759 → 39515`, and the same hashes as above. 13 of its 15 "1.7.104 vs 1.6.1170" lines said "same"; the two that differ are the check's hash and the lock hashes, which differ only where a call target moved.
+
 ## Install checks
 
 All of these must pass, or nothing is patched and each failed check is logged:
-- The plugin loads only on 1.6.1170 and 1.5.97. The AE loader reads `SKSEPlugin_Version`, which declares 1.6.1170 as its only compatible runtime, with no Address Library version independence. The SE loader asks `SKSEPlugin_Query`, which accepts only 1.5.97 (and not the editor). `SKSEPlugin_Load` checks the runtime again, exactly, before anything else, and picks that runtime's table.
-- The check's fingerprint (all `0xA6` bytes) matches: `44706` on AE, `43484` on SE.
+- The plugin loads only on 1.6.1170, 1.7.104 and 1.5.97. The AE loader reads `SKSEPlugin_Version`, which declares 1.6.1170 and 1.7.104 as its compatible runtimes, with no Address Library version independence. The SE loader asks `SKSEPlugin_Query`, which accepts only 1.5.97 (and not the editor). `SKSEPlugin_Load` checks the runtime again, exactly, before anything else, and picks that runtime's table.
+- The check's fingerprint (all `0xA6` bytes) matches: `44706` on AE (each build's own hash), `43484` on SE.
 - Its three calls go to that runtime's `LockForRead`, handle helper and `UnlockForRead`.
 - The fingerprints of all four lock functions match. The replacement shares their protocol, so if another mod changed any of them, the plugin must not install.
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+**Skyrim AE 1.7.104 support**, from the same DLL. 1.6.1170 and 1.5.97 behaviour is unchanged.
+
+- **The same code on 1.7.104.** 1.7.104 uses 1.6.1170's Address Library IDs. Its code was read from the running 1.7.104 game and compared with 1.6.1170's, read from a running 1.6.1170 game, with every call and data target named by its Address Library ID. These are instruction for instruction the same:
+  - the replaced check 44706, with the same offsets (`+0x160`, `+0x08`, `+0x18`, `0xA8`) and its calls at `+0x2E`, `+0x3C`, `+0x8C`;
+  - the four lock functions (68233, 68234, 68239, 68240) and the handle helper 37476;
+  - both sides of the deadlock: starting combat (38561, 33228, 44704, 37759, 39515) and the AI update's knowledge walk (39578, 27293, 37533, 37534, 38571), plus 28722.
+- The 1.7.104 table: the lock functions hash the same as on 1.6.1170 except LockForRead and LockForWrite, whose imported-call displacements moved; the check hashes differently because its three call displacements did. The log-only probe (`tools/probe` 0.4.0) found the same values in the game.
+- **Loads on 1.6.1170, 1.7.104 and 1.5.97 only.** The AE loader's version data lists 1.6.1170 and 1.7.104. Every install check stays.
+- The log names the runtime: `installed at SkyrimSE+818C50 (ID 44706, AE 1.7.104)`.
+- `tests/runtimetest` checks the 1.7.104 table and that 1.7.99 and 1.7.105 get none.
+- Release builds go through neutral paths (`scripts/neutral-paths.ps1`), with Visual Studio 2022, from an empty build folder, using only packages already installed, and `scripts/package.ps1` refuses a DLL with a local path in it.
+
+**Not yet tested in game on 1.7.104.**
+
 ## 1.1.0 (unreleased)
 
 **Skyrim SE 1.5.97 support**, from the same DLL. AE 1.6.1170 behaviour is unchanged.

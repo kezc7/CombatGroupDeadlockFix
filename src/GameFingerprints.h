@@ -1,7 +1,7 @@
 #pragma once
 
 // Fingerprints of the game code this plugin depends on, per supported runtime
-// (Skyrim AE 1.6.1170 and SE 1.5.97): each function's length and the FNV-1a
+// (Skyrim AE 1.6.1170, AE 1.7.104 and SE 1.5.97): each function's length and the FNV-1a
 // 64-bit hash of its bytes. Install() hashes the live game's code and installs
 // only if every fingerprint matches, so the plugin runs only on the exact code
 // it was verified against -- without carrying any of the game's code itself.
@@ -10,7 +10,7 @@
 // wherever the game is loaded.
 //
 // What the fingerprinted functions do (docs/TECHNICAL.md has the evidence; the
-// same on both runtimes unless noted):
+// same on every runtime unless noted; AE 1.7.104 uses AE 1.6.1170's IDs):
 //
 // The combat group target check, AE 44706 / SE 43484
 // (CombatGroup*, TESObjectREFR*) -> bool:
@@ -80,6 +80,23 @@ namespace cgdf::code
         37476,
     };
 
+    // Read from the running 1.7.104 game (2026-12-15), the same IDs as 1.6.1170.
+    // Every function here, and every function on both sides of the deadlock
+    // (44704, 39515, 39578, 37534, 37533, 38571, 27293, 37759, 33228, 38561,
+    // 28722, 37476), is instruction for instruction 1.6.1170's once call and data
+    // targets are named by Address Library ID (docs/TECHNICAL.md). The lock
+    // functions hash the same; the check's hash differs only because its three
+    // call displacements do.
+    inline constexpr Runtime kAE17{
+        "AE 1.7.104", 1, 7, 104,
+        { 44706, { 0xA6, 0xCA0433EFBAF0A7B1 } },
+        { 68233, { 0x70, 0xD5E21A50D9A54081 } },
+        { 68234, { 0x7E, 0x930339D0D28A73BF } },
+        { 68239, { 0x05, 0xB9FF0DCD992A3E6A } },
+        { 68240, { 0x1A, 0x2A3217348DDE53B5 } },
+        37476,
+    };
+
     // Read from the running 1.5.97 game with tools/probe (2026-10-17), and
     // checked against the AE functions in the same probe's AE run.
     inline constexpr Runtime kSE{
@@ -95,7 +112,7 @@ namespace cgdf::code
     // The table for an exact game version, or nullptr.
     [[nodiscard]] constexpr const Runtime* ForGame(std::uint16_t a_major, std::uint16_t a_minor, std::uint16_t a_patch) noexcept
     {
-        for (const auto* runtime : { &kAE, &kSE }) {
+        for (const auto* runtime : { &kAE, &kAE17, &kSE }) {
             if (runtime->major == a_major && runtime->minor == a_minor && runtime->patch == a_patch) {
                 return runtime;
             }
@@ -103,7 +120,7 @@ namespace cgdf::code
         return nullptr;
     }
 
-    // Where the check calls the functions it relies on (E8 rel32); the same on both runtimes.
+    // Where the check calls the functions it relies on (E8 rel32); the same on every runtime.
     inline constexpr std::size_t kIsGroupTargetCallLockForRead = 0x2E;
     inline constexpr std::size_t kIsGroupTargetCallGetHandle = 0x3C;
     inline constexpr std::size_t kIsGroupTargetCallUnlockForRead = 0x8C;

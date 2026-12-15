@@ -3,7 +3,8 @@
 //
 // What this shows: the AE table is exactly 1.0.1's (AE behaviour unchanged),
 // the SE table holds the values read from the running 1.5.97 game with
-// tools/probe, the plugin picks a table only for those two exact versions,
+// tools/probe, the AE 1.7.104 table the values read from the running 1.7.104
+// game, the plugin picks a table only for those three exact versions,
 // the fingerprint hash is FNV-1a 64, and SE's UnlockForWrite test is the same
 // condition as AE's for every count, and the hook decoder (src/Diagnostics.h)
 // reads each jump form it knows (on made-up bytes). What it doesn't: that the live game
@@ -88,10 +89,35 @@ namespace
         Check(se.unlockForRead.fingerprint.hash == c::kAE.unlockForRead.fingerprint.hash, "UnlockForRead is the same 5 bytes on both");
     }
 
+    void TestAE17()
+    {
+        Section("AE 1.7.104: as read from the running game");
+        const auto& ae17 = c::kAE17;
+        Check(ae17.major == 1 && ae17.minor == 7 && ae17.patch == 104, "version");
+        Check(Is(ae17.isGroupTarget, 44706, 0xA6, 0xCA0433EFBAF0A7B1), "check 44706");
+        Check(Is(ae17.lockForRead, 68233, 0x70, 0xD5E21A50D9A54081), "LockForRead 68233");
+        Check(Is(ae17.lockForWrite, 68234, 0x7E, 0x930339D0D28A73BF), "LockForWrite 68234");
+        Check(Is(ae17.unlockForRead, 68239, 0x05, 0xB9FF0DCD992A3E6A), "UnlockForRead 68239");
+        Check(Is(ae17.unlockForWrite, 68240, 0x1A, 0x2A3217348DDE53B5), "UnlockForWrite 68240");
+        Check(ae17.getHandle == 37476, "handle helper 37476");
+
+        // The same IDs and lengths as 1.6.1170; the unlocks are the same bytes.
+        using Member = c::Function c::Runtime::*;
+        const Member members[] = { &c::Runtime::isGroupTarget, &c::Runtime::lockForRead, &c::Runtime::lockForWrite,
+                                   &c::Runtime::unlockForRead, &c::Runtime::unlockForWrite };
+        for (const Member f : members) {
+            Check((ae17.*f).id == (c::kAE.*f).id && (ae17.*f).fingerprint.size == (c::kAE.*f).fingerprint.size,
+                  "same ID and length as 1.6.1170");
+        }
+        Check(ae17.unlockForRead.fingerprint.hash == c::kAE.unlockForRead.fingerprint.hash, "UnlockForRead is 1.6.1170's bytes");
+        Check(ae17.unlockForWrite.fingerprint.hash == c::kAE.unlockForWrite.fingerprint.hash, "UnlockForWrite is 1.6.1170's bytes");
+        Check(ae17.isGroupTarget.fingerprint.hash != c::kAE.isGroupTarget.fingerprint.hash, "the check's call displacements differ");
+    }
+
     void TestCallOffsets()
     {
         Section("call offsets lie inside the check");
-        for (const auto* runtime : { &c::kAE, &c::kSE }) {
+        for (const auto* runtime : { &c::kAE, &c::kAE17, &c::kSE }) {
             const auto size = runtime->isGroupTarget.fingerprint.size;
             Check(c::kIsGroupTargetCallLockForRead + 5 <= size, runtime->name);
             Check(c::kIsGroupTargetCallGetHandle + 5 <= size, runtime->name);
@@ -104,16 +130,17 @@ namespace
 
     void TestForGame()
     {
-        Section("a table only for the two exact versions");
+        Section("a table only for the three exact versions");
         Check(c::ForGame(1, 6, 1170) == &c::kAE, "1.6.1170 -> AE");
+        Check(c::ForGame(1, 7, 104) == &c::kAE17, "1.7.104 -> AE 1.7.104");
         Check(c::ForGame(1, 5, 97) == &c::kSE, "1.5.97 -> SE");
-        const std::uint16_t others[][3] = { { 1, 6, 640 }, { 1, 6, 1130 }, { 1, 6, 1179 }, { 1, 5, 80 }, { 1, 5, 39 }, { 1, 4, 15 }, { 1, 7, 104 }, { 0, 0, 0 } };
+        const std::uint16_t others[][3] = { { 1, 6, 640 }, { 1, 6, 1130 }, { 1, 6, 1179 }, { 1, 5, 80 }, { 1, 5, 39 }, { 1, 4, 15 }, { 1, 7, 99 }, { 1, 7, 105 }, { 0, 0, 0 } };
         for (const auto& v : others) {
             char what[64];
             std::snprintf(what, sizeof(what), "%u.%u.%u -> none", v[0], v[1], v[2]);
             Check(c::ForGame(v[0], v[1], v[2]) == nullptr, what);
         }
-        static_assert(c::ForGame(1, 6, 1170) == &c::kAE && c::ForGame(1, 5, 97) == &c::kSE && !c::ForGame(1, 6, 640));
+        static_assert(c::ForGame(1, 6, 1170) == &c::kAE && c::ForGame(1, 7, 104) == &c::kAE17 && c::ForGame(1, 5, 97) == &c::kSE && !c::ForGame(1, 6, 640));
     }
 
     void TestUnlockForWriteCondition()
@@ -294,6 +321,7 @@ int main()
     std::printf("Per-runtime tables (src/GameFingerprints.h): IDs, lengths and hashes only, no game code\n\n");
     TestHash();
     TestAE();
+    TestAE17();
     TestSE();
     TestCallOffsets();
     TestForGame();

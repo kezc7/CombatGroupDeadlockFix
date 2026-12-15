@@ -1,4 +1,4 @@
-// Combat Group Deadlock Fix (Skyrim AE 1.6.1170 and SE 1.5.97, SKSE).
+// Combat Group Deadlock Fix (Skyrim AE 1.6.1170, AE 1.7.104 and SE 1.5.97, SKSE).
 //
 // A vanilla engine deadlock, traced in the author's game on 2026-10-09 (a debugger
 // snapshot of the frozen process, then the code read from the running game):
@@ -37,6 +37,11 @@
 // is 38560, which calls 27995 to walk the knowledge list under that lock's
 // read side, ending in 43484 -- 44706's twin, instruction for instruction,
 // with the same offsets. GameFingerprints.h has both runtimes' tables.
+//
+// 1.2.0 (2026-12-15): AE 1.7.104 as well. Its code was read from the running
+// 1.7.104 game and compared with 1.6.1170's, also read from a running game:
+// the check, the lock functions and both sides of the deadlock are the same
+// code, with the same IDs and offsets; only call and data displacements moved.
 
 #include "pch.h"
 
@@ -52,7 +57,8 @@
 namespace
 {
     constexpr std::string_view kName = "CombatGroupDeadlockFix";
-    constexpr REL::Version kVersion{ 1, 1, 0, 0 };
+    constexpr REL::Version kVersion{ 1, 2, 0, 0 };
+    constexpr REL::Version kAE17{ 1, 7, 104, 0 };  // not in CommonLib's SKSE/Version.h
 
     // Half a second: far beyond any write hold in normal play (a hold that
     // long is already a visible hitch), short enough that the deadlock costs
@@ -211,9 +217,9 @@ namespace
         version.PluginVersion(kVersion);
         version.PluginName(kName);
         version.AuthorName("KezC7");
-        // The AE loader reads this: only the AE runtime this was verified on.
+        // The AE loader reads this: only the AE runtimes this was verified on.
         // (The SE loader asks SKSEPlugin_Query instead.)
-        version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170 });
+        version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170, kAE17 });
         version.UsesNoStructs();
         return version;
     }
@@ -233,11 +239,11 @@ SKSE_EXPORT bool SKSEPlugin_Query(const SKSE::QueryInterface* a_skse, SKSE::Plug
 
 extern "C" __declspec(dllexport) bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
 {
-    // Only the two runtimes this was verified on, exactly -- checked before
+    // Only the runtimes this was verified on, exactly -- checked before
     // SKSE::Init, which would load the Address Library for whatever runtime
     // this is. (SKSE's own log records the plugin as not loaded.)
     const auto runtime = a_skse->RuntimeVersion();
-    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != SKSE::RUNTIME_SSE_1_5_97) {
+    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != kAE17 && runtime != SKSE::RUNTIME_SSE_1_5_97) {
         return false;
     }
     const auto* table = cgdf::code::ForGame(runtime.major(), runtime.minor(), runtime.patch());
