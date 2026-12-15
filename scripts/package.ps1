@@ -1,6 +1,6 @@
 # Builds CombatGroupDeadlockFix in release through neutral paths (scripts\neutral-paths.ps1), runs the lock and
 # runtime tests, packages it as an installable mod and checks that the DLL holds no local paths (pdbpaths.py):
-#   dist/CombatGroupDeadlockFix-<version>/SKSE/Plugins/CombatGroupDeadlockFix.dll (+ readme)
+#   dist/CombatGroupDeadlockFix-<version>/SKSE/Plugins/CombatGroupDeadlockFix.dll (+ readme, licence, third-party notices)
 #   dist/CombatGroupDeadlockFix-<version>.zip
 # Run from PowerShell 7:  pwsh -File scripts\package.ps1
 $ErrorActionPreference = 'Stop'
@@ -77,6 +77,7 @@ Copy-Item -Force $dll $plugins
 Copy-Item -Force (Join-Path $root 'release\CombatGroupDeadlockFix-readme.txt') $plugins
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $plugins 'CombatGroupDeadlockFix-LICENSE.txt')
 Copy-Item (Join-Path $root 'EXCEPTIONS.md') (Join-Path $plugins 'CombatGroupDeadlockFix-EXCEPTIONS.md')
+Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.txt') (Join-Path $plugins 'CombatGroupDeadlockFix-THIRD_PARTY_NOTICES.txt')
 
 $zip = Join-Path $root "dist\$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }

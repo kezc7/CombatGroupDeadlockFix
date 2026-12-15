@@ -35,9 +35,9 @@ xmake build locktest && xmake run locktest
 xmake build runtimetest && xmake run runtimetest
 ```
 
-Release: `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` builds, runs both tests and zips the mod into `dist/`.
+Release: `pwsh -File scripts\package.ps1` (PowerShell 7) builds through neutral paths, runs both tests and zips the mod into `dist/`. It refuses to start if a locked package isn't installed, so it never downloads.
 
-`tools/probe` is the log-only plugin the SE values were read with. It is its own xmake project: configure and build it from inside `tools/probe` (see its `xmake.lua`).
+The SE and 1.7.104 values were read with a separate log-only probe plugin; its sources aren't in this repository.
 
 ## Documents
 
@@ -47,3 +47,5 @@ Release: `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` builds, 
 ## Licence
 
 GPL-3.0-or-later with the Modding Exception: see [LICENSE](LICENSE) and [EXCEPTIONS.md](EXCEPTIONS.md). These are the same terms as [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), which Combat Group Deadlock Fix is built with. Source: https://github.com/kezc7/CombatGroupDeadlockFix
+
+The DLL is built with CommonLibSSE-NG 7.0.0 and, through it, spdlog, DirectXTK and DirectXMath (MIT). Their notices are in `THIRD_PARTY_NOTICES.txt`.

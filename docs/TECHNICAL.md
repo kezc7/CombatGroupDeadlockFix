@@ -1,8 +1,8 @@
 # Combat Group Deadlock Fix: technical notes
 
-> Version names: "1.0" and "1.1" (two parts) in this document are development builds: the private build of 2026-10-09 and the audited code, released publicly as **1.0.0**. Release numbers have three parts: 1.0.0, 1.0.1 and **1.1.0**, which adds SE 1.5.97.
+> Version names: "1.0" and "1.1" (two parts) in this document are development builds: the private build of 2026-10-09 and the audited code, released publicly as **1.0.0**. Release numbers have three parts: 1.0.0, 1.0.1, **1.1.0**, which adds SE 1.5.97, and **1.2.0**, which adds AE 1.7.104.
 
-Skyrim AE **1.6.1170** and, from 1.1.0, SE **1.5.97**, from one DLL. Nothing else. Every number written as an ID is an Address Library ID for its runtime; RVAs are offsets from the start of the executable. Sections before [SE 1.5.97](#se-1597) use AE IDs.
+Skyrim AE **1.6.1170**, from 1.1.0 SE **1.5.97**, and from 1.2.0 AE **1.7.104**, from one DLL. Nothing else. Every number written as an ID is an Address Library ID for its runtime; RVAs are offsets from the start of the executable. Sections before [SE 1.5.97](#se-1597) use AE IDs.
 
 ## How this was established
 
@@ -193,7 +193,7 @@ The plugin picks the table for the running game ([`src/GameFingerprints.h`](../s
 | Thread B: `39578`, `27293`, `37533`, `37534`, `38571` | | Same instructions |
 | `28722` (the walk's other caller) | | Same instructions |
 
-The log-only probe (`tools/probe` 0.4.0) ran in the 1.7.104 game the same morning. It found the check by its callers and by its shape, the group lock at `+0x160`, the AI-data lock at `+0x238`, the reader `44704` and the write path `37759 → 39515`, and the same hashes as above. 13 of its 15 "1.7.104 vs 1.6.1170" lines said "same"; the two that differ are the check's hash and the lock hashes, which differ only where a call target moved.
+The log-only probe (0.4.0, a separate plugin whose sources aren't in this repository) ran in the 1.7.104 game the same morning. It found the check by its callers and by its shape, the group lock at `+0x160`, the AI-data lock at `+0x238`, the reader `44704` and the write path `37759 → 39515`, and the same hashes as above. 13 of its 15 "1.7.104 vs 1.6.1170" lines said "same"; the two that differ are the check's hash and the lock hashes, which differ only where a call target moved.
 
 ## Install checks
 
@@ -249,7 +249,8 @@ IDs, lengths and hashes only; no game code. It checks:
 - the AE table is exactly 1.0.1's (so AE behaviour is unchanged);
 - the SE table holds the probe's values;
 - the call offsets lie inside the check, in order;
-- a table is picked for 1.6.1170 and 1.5.97 only (not 1.6.640, 1.6.1130, 1.6.1179, 1.5.80, 1.5.39, VR 1.4.15 or 1.7.104);
+- a table is picked for 1.6.1170, 1.7.104 and 1.5.97 only (not 1.6.640, 1.6.1130, 1.6.1179, 1.5.80, 1.5.39, VR 1.4.15, 1.7.99 or 1.7.105);
+- the 1.7.104 table holds the values in [AE 1.7.104](#ae-17104);
 - SE's `UnlockForWrite` condition equals AE's for all 2^32 counts;
 - the hook decoder reads every jump form above, from made-up bytes;
 - the explanations, run on hooks and code the test builds in its own memory (an SKSE-style trampoline, `mov rax; jmp rax`, `mov rdx; jmp rdx`, a hook into runtime-generated code, a rewritten call site, plain different code, a jump to unmapped memory), name the right DLL, describe the runtime code, or say the code differs.
@@ -261,9 +262,9 @@ xmake run runtimetest
 
 ### In-game test plan
 
-Use 1.6.1170 or 1.5.97 with SKSE and Address Library. On 1.5.97 every step matters more: nothing has been run there yet. Keep `CombatGroupDeadlockFix.log` from each session.
+Use 1.6.1170, 1.7.104 or 1.5.97 with SKSE and Address Library. On 1.7.104 and 1.5.97 every step matters more: they have had far less play. Keep `CombatGroupDeadlockFix.log` from each session.
 
-1. **Install check.** Load a save. The log shows `installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170)` on AE, or `installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97)` on SE, and no errors. Repeat with the plugin removed, and with it on a different runtime: SKSE's own log should show it isn't loaded there.
+1. **Install check.** Load a save. The log shows `installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170)` on 1.6.1170, `installed at SkyrimSE+818C50 (ID 44706, AE 1.7.104)` on 1.7.104, or `installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97)` on SE, and no errors. Repeat with the plugin removed, and with it on a different runtime: SKSE's own log should show it isn't loaded there.
 2. **Large battles.** Run 20 or more NPCs against each other: Whiterun or Solitude civil war sieges, a giant camp with followers, or summoned armies. Run 10 or more battles.
 3. **Followers.** Use 3 or more followers (if a follower framework allows it), entering and leaving combat repeatedly.
 4. **Combat start and end.** Aggro and flee repeatedly; yield, use calm effects, and fight in stealth (detection changes).
@@ -284,13 +285,15 @@ Please report any give-up followed by broken combat behaviour, any freeze with t
 ```
 git submodule update --init --recursive
 xmake f -P . -y -p windows -a x64 -m release --skyrim_se=y --skyrim_ae=y --skyrim_vr=n
-powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+pwsh -File scripts\package.ps1
 ```
 
 `package.ps1` does the following:
-- configures release, builds the plugin and `locktest`, and runs `locktest`;
+- builds through neutral paths (`scripts/neutral-paths.ps1`), so the DLL and PDB hold no local folder names;
+- refuses to start if a package locked in `xmake-requires.lock` isn't installed, so it never downloads;
+- configures release, builds the plugin, `locktest` and `runtimetest`, and runs both tests;
 - refuses a DLL older than the sources, or one whose file version doesn't match `xmake.lua`;
-- writes `dist/CombatGroupDeadlockFix-<version>.zip`.
+- writes `dist/CombatGroupDeadlockFix-<version>.zip` (with the licence and the third-party notices) and checks the DLL inside it for local paths.
 
 ## Verification status
 
@@ -299,7 +302,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | Source review | All of `src/` and `tests/`, plus the CommonLib parts used (`SKSE::Init`, `Trampoline::write_branch`, `PluginVersionData`). |
 | Static (AE, 1.0.0 audit) | Lock functions, the check, its callers and the deadlock chain, from the decrypted 1.6.1170 code (no longer done). |
 | Probe (log-only, in game) | AE 1.6.1170: every value used here, self-check PASS (15 checks). SE 1.5.97: the tables and the deadlock chain in [SE 1.5.97](#se-1597). |
-| Built DLL | Exports `SKSEPlugin_Version`, `SKSEPlugin_Query`, `SKSEPlugin_Load`; version block: `versionIndependence = 0`, compatible runtime 1.6.1170 only. The compiled replacement does the same memory operations, calls and returns as 1.0.1's. |
-| Unit tests | `locktest` 61 checks (lock model, both runtimes' behaviour); `runtimetest` 63 checks. All passing. |
+| Built DLL | Exports `SKSEPlugin_Version`, `SKSEPlugin_Query`, `SKSEPlugin_Load`; version block: `versionIndependence = 0`, compatible runtimes 1.6.1170 and 1.7.104 (SE 1.5.97 is accepted through `SKSEPlugin_Query`). The compiled replacement does the same memory operations, calls and returns as 1.0.1's. |
+| Unit tests | `locktest` 61 checks (lock model, both runtimes' behaviour); `runtimetest` 84 checks. All passing. |
 | Debugger | The freeze snapshot that found the deadlock (AE, 2026-10-09). |
-| In game | 1.0.x on 1.6.1170. 1.1.0: not yet run on either runtime; on 1.5.97 nothing has run but the probe. |
+| In game | 1.0.x on 1.6.1170. 1.1.0 on 1.5.97: released as an optional file on 2026-10-17. 1.2.0 on 1.7.104 (2026-12-15): `installed at SkyrimSE+818C50`, played without issues; the freeze itself hasn't been seen there yet. |
