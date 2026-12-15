@@ -4,9 +4,9 @@ An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.7.104 and SE 1.5.97** (one DLL) th
 
 **Status: new.** The lock code and the replaced function have been verified against the 1.6.1170 code, and the lock is tested against a model of the game's lock. The freeze was traced in a real game; reports of the fix stepping in are welcome.
 
-**SE 1.5.97 (from 1.1.0, not yet released): new and not yet tested in game.** The same deadlock and the same replaced function (ID 43484 there) were found in the running 1.5.97 game with a log-only probe and compared with AE's instruction by instruction; see [docs/TECHNICAL.md](docs/TECHNICAL.md#se-1597). See [docs/TECHNICAL.md](docs/TECHNICAL.md#in-game-test-plan).
+**SE 1.5.97 (from 1.1.0, an optional file on Nexus):** The same deadlock and the same replaced function (ID 43484 there) were found in the running 1.5.97 game with a log-only probe and compared with AE's instruction by instruction; see [docs/TECHNICAL.md](docs/TECHNICAL.md#se-1597). See [docs/TECHNICAL.md](docs/TECHNICAL.md#in-game-test-plan).
 
-**AE 1.7.104 (from 1.2.0, not yet released): new and not yet tested in game.** 1.7.104 uses 1.6.1170's Address Library IDs. The replaced function, the game's lock functions and both sides of the deadlock were read from the running 1.7.104 game and compared with 1.6.1170's, also read from a running game: the same code, instruction for instruction. See [docs/TECHNICAL.md](docs/TECHNICAL.md#ae-17104).
+**AE 1.7.104 (from 1.2.0):** installed and played without issues; the freeze itself hasn't been seen there yet. 1.7.104 uses 1.6.1170's Address Library IDs. The replaced function, the game's lock functions and both sides of the deadlock were read from the running 1.7.104 game and compared with 1.6.1170's, also read from a running game: the same code, instruction for instruction. See [docs/TECHNICAL.md](docs/TECHNICAL.md#ae-17104).
 
 ## The freeze
 

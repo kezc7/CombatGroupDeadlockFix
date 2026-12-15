@@ -14,7 +14,25 @@
 - `tests/runtimetest` checks the 1.7.104 table and that 1.7.99 and 1.7.105 get none.
 - Release builds go through neutral paths (`scripts/neutral-paths.ps1`), with Visual Studio 2022, from an empty build folder, using only packages already installed, and `scripts/package.ps1` refuses a DLL with a local path in it.
 
-**Not yet tested in game on 1.7.104.**
+**Also new since the 1.1.0 upload** (written after it, first shipped here):
+
+- **When an install check fails, the log now says why**, so a report needs no follow-up. Each failed check gets one line naming the cause:
+  - "it has been hooked: it now jumps into SomeMod.dll": another plugin hooked that function. The plugin follows the hook through any trampoline to the DLL it lands in. Recognised forms: `jmp rel32`, `jmp rel8`, `jmp [rip+d]`, and `mov <any register>, imm64; jmp <that register>`.
+  - "it has been hooked: it now jumps to …, code generated at runtime outside any DLL, which starts …": the hook leads into code a hooking library generated at runtime; its first bytes show where it goes next.
+  - "it isn't hooked, but the code itself differs: a different or modified SkyrimSE.exe?": no hook, different code.
+  
+  A second line gives what was found: the hash and the first 16 bytes, or the call site's bytes. The final line now says the fix is inactive and the game is unchanged and safe to play. Behaviour is unchanged: on any mismatch nothing is patched.
+- Every launch logs the game executable's identity (`PE timestamp`, `image size`), so two players' logs can be compared.
+- Added `tests/runtimetest` (84 checks with the 1.7.104 table):
+  - the AE table is exactly 1.0.1's;
+  - the SE table holds the probe's values;
+  - only those two versions get a table;
+  - SE's `UnlockForWrite` condition equals AE's for every count;
+  - the hook decoder reads every jump form it knows;
+  - the explanations, run on hooks built in memory, name the right DLL.
+  
+  No game code is in the tests.
+**Tested in game on 1.7.104:** it installs at `SkyrimSE+818C50`, and play showed no issues. The freeze itself hasn't been seen to happen there yet.
 
 ## 1.1.0 (released on Nexus)
 
@@ -26,25 +44,7 @@
   - both sides of the deadlock are there, on the same locks: starting combat holds the group's write lock while it write-locks an actor's AI data, and that actor's update holds the AI data's read lock while it asks the check.
 - **Loads on 1.6.1170 and 1.5.97 only**, each with its own table of IDs and code fingerprints. The SE loader's query accepts 1.5.97 only; the AE loader's version data still lists 1.6.1170 only. Every install check stays: the exact version, the fingerprints of the check and the four lock functions, and the check's three calls. On any mismatch nothing is patched.
 - The log names the runtime: `installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97)` on SE, `installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170)` on AE.
-- **When an install check fails, the log now says why**, so a report needs no follow-up. Each failed check gets one line naming the cause:
-  - "it has been hooked: it now jumps into SomeMod.dll": another plugin hooked that function. The plugin follows the hook through any trampoline to the DLL it lands in. Recognised forms: `jmp rel32`, `jmp rel8`, `jmp [rip+d]`, and `mov <any register>, imm64; jmp <that register>`.
-  - "it has been hooked: it now jumps to …, code generated at runtime outside any DLL, which starts …": the hook leads into code a hooking library generated at runtime; its first bytes show where it goes next.
-  - "it isn't hooked, but the code itself differs: a different or modified SkyrimSE.exe?": no hook, different code.
-  
-  A second line gives what was found: the hash and the first 16 bytes, or the call site's bytes. The final line now says the fix is inactive and the game is unchanged and safe to play. Behaviour is unchanged: on any mismatch nothing is patched.
-- Every launch logs the game executable's identity (`PE timestamp`, `image size`), so two players' logs can be compared.
-- Added `tests/runtimetest` (63 checks):
-  - the AE table is exactly 1.0.1's;
-  - the SE table holds the probe's values;
-  - only those two versions get a table;
-  - SE's `UnlockForWrite` condition equals AE's for every count;
-  - the hook decoder reads every jump form it knows;
-  - the explanations, run on hooks built in memory, name the right DLL.
-  
-  No game code is in the tests.
 - The CommonLib build now includes SE (`--skyrim_se=y --skyrim_ae=y`).
-
-**Not yet tested in game on 1.5.97.**
 
 ## 1.0.1 (2026-10-11)
 
