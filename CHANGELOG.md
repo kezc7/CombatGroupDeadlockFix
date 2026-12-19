@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.2.0 (unreleased)
+## 1.2.1 (2026-12-19)
+
+- Supports the GOG release of Skyrim AE (1.6.1179).
+
+## 1.2.0 (2026-12-16)
 
 **Skyrim AE 1.7.104 support**, from the same DLL. 1.6.1170 and 1.5.97 behaviour is unchanged.
 

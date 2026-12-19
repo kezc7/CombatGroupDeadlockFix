@@ -1,6 +1,6 @@
 # Combat Group Deadlock Fix
 
-An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.7.104 and SE 1.5.97** (one DLL) that fixes a vanilla engine freeze (a deadlock) that can happen as a fight breaks out.
+An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.6.1179 (GOG), AE 1.7.104 and SE 1.5.97** (one DLL) that fixes a vanilla engine freeze (a deadlock) that can happen as a fight breaks out.
 
 **Status: new.** The lock code and the replaced function have been verified against the 1.6.1170 code, and the lock is tested against a model of the game's lock. The freeze was traced in a real game; reports of the fix stepping in are welcome.
 
@@ -8,9 +8,11 @@ An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.7.104 and SE 1.5.97** (one DLL) th
 
 **AE 1.7.104 (from 1.2.0):** installed and played without issues; the freeze itself hasn't been seen there yet. 1.7.104 uses 1.6.1170's Address Library IDs. The replaced function, the game's lock functions and both sides of the deadlock were read from the running 1.7.104 game and compared with 1.6.1170's, also read from a running game: the same code, instruction for instruction. See [docs/TECHNICAL.md](docs/TECHNICAL.md#ae-17104).
 
+**GOG AE 1.6.1179 (from 1.2.1):** not yet played. 1.6.1179 uses 1.6.1170's Address Library IDs for everything this fix touches. The GOG exe has no Steam wrapper, so its code was read from disk: the replaced function and the game's lock functions are 1.6.1170's code, only placed differently. See [docs/TECHNICAL.md](docs/TECHNICAL.md#gog-ae-161179).
+
 ## The freeze
 
-Starting combat locks a combat group for writing, then waits for another actor's AI data. That actor's update holds its AI data while it looks for hostile actors. For each candidate, it asks whether that actor is a target of the same combat group (Address Library ID 44706 on AE 1.6.1170 and 1.7.104, 43484 on SE), which needs the group's lock. Each side waits for the other forever.
+Starting combat locks a combat group for writing, then waits for another actor's AI data. That actor's update holds its AI data while it looks for hostile actors. For each candidate, it asks whether that actor is a target of the same combat group (Address Library ID 44706 on AE 1.6.1170, 1.6.1179 and 1.7.104, 43484 on SE), which needs the group's lock. Each side waits for the other forever.
 
 ## The fix
 
@@ -21,7 +23,7 @@ That check is replaced by the same check, made the same way, with one difference
 
 ## Requirements
 
-- Skyrim **1.6.1170**, **1.7.104** or **1.5.97** exactly (not 1.6.640, 1.6.1130, other 1.7 builds or VR)
+- Skyrim **1.6.1170**, **1.6.1179** (GOG), **1.7.104** or **1.5.97** exactly (not 1.6.640, 1.6.1130, other 1.7 builds or VR)
 - [SKSE64](https://skse.silverlock.org/) for your version
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) for your version (AE or SE)
 

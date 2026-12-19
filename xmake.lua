@@ -2,7 +2,7 @@ set_xmakever('3.0.1')
 includes('lib/commonlibsse-ng')
 
 set_project('CombatGroupDeadlockFix')
-set_version('1.2.0')
+set_version('1.2.1')
 set_license('GPL-3.0-or-later')
 
 set_languages('c++23')
@@ -12,7 +12,7 @@ set_toolset('msvc', 'ninja')
 
 add_rules('mode.debug', 'mode.releasedbg', 'mode.release')
 
--- Skyrim AE 1.6.1170 and SE 1.5.97 (one DLL). Configure once with:
+-- Skyrim AE 1.6.1170, GOG AE 1.6.1179, AE 1.7.104 and SE 1.5.97 (one DLL). Configure once with:
 --   xmake f -P . -y -p windows -a x64 -m release --skyrim_se=y --skyrim_ae=y --skyrim_vr=n
 target('CombatGroupDeadlockFix')
     add_deps('commonlibsse-ng')

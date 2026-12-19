@@ -1,4 +1,4 @@
-// Combat Group Deadlock Fix (Skyrim AE 1.6.1170, AE 1.7.104 and SE 1.5.97, SKSE).
+// Combat Group Deadlock Fix (Skyrim AE 1.6.1170, GOG AE 1.6.1179, AE 1.7.104 and SE 1.5.97, SKSE).
 //
 // A vanilla engine deadlock, traced in the author's game on 2026-10-09 (a debugger
 // snapshot of the frozen process, then the code read from the running game):
@@ -42,6 +42,11 @@
 // 1.7.104 game and compared with 1.6.1170's, also read from a running game:
 // the check, the lock functions and both sides of the deadlock are the same
 // code, with the same IDs and offsets; only call and data displacements moved.
+//
+// 1.2.1 (2026-12-19): GOG AE 1.6.1179 as well. Its SkyrimSE.exe has no Steam
+// wrapper, so its code was read from disk: the check and the lock functions
+// are 1.6.1170's code with the same IDs and offsets, only placed differently
+// (GameFingerprints.h). It gets its own table and is handled like 1.6.1170.
 
 #include "pch.h"
 
@@ -57,7 +62,11 @@
 namespace
 {
     constexpr std::string_view kName = "CombatGroupDeadlockFix";
-    constexpr REL::Version kVersion{ 1, 2, 0, 0 };
+    constexpr REL::Version kVersion{ 1, 2, 1, 0 };
+    // GOG 1.6.1179 as GOG's SKSE reports and compares it: 1.6.1179.1 (010649B1), the last part being
+    // its runtime type (1 = GOG). CommonLib's SKSE::RUNTIME_1_6_1179 is 1.6.1179.0, which it never
+    // reports. The Address Library file follows the exe's own version, 1.6.1179.0, as usual.
+    constexpr REL::Version kAEGOG{ 1, 6, 1179, 1 };
     constexpr REL::Version kAE17{ 1, 7, 104, 0 };  // not in CommonLib's SKSE/Version.h
 
     // Half a second: far beyond any write hold in normal play (a hold that
@@ -219,7 +228,7 @@ namespace
         version.AuthorName("KezC7");
         // The AE loader reads this: only the AE runtimes this was verified on.
         // (The SE loader asks SKSEPlugin_Query instead.)
-        version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170, kAE17 });
+        version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170, kAEGOG, kAE17 });
         version.UsesNoStructs();
         return version;
     }
@@ -243,7 +252,7 @@ extern "C" __declspec(dllexport) bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadIn
     // SKSE::Init, which would load the Address Library for whatever runtime
     // this is. (SKSE's own log records the plugin as not loaded.)
     const auto runtime = a_skse->RuntimeVersion();
-    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != kAE17 && runtime != SKSE::RUNTIME_SSE_1_5_97) {
+    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != kAEGOG && runtime != kAE17 && runtime != SKSE::RUNTIME_SSE_1_5_97) {
         return false;
     }
     const auto* table = cgdf::code::ForGame(runtime.major(), runtime.minor(), runtime.patch());
