@@ -321,6 +321,6 @@ pwsh -File scripts\package.ps1
 | Static (AE, 1.0.0 audit) | Lock functions, the check, its callers and the deadlock chain, from the decrypted 1.6.1170 code (no longer done). |
 | Probe (log-only, in game) | AE 1.6.1170: every value used here, self-check PASS (15 checks). SE 1.5.97: the tables and the deadlock chain in [SE 1.5.97](#se-1597). |
 | Built DLL | Exports `SKSEPlugin_Version`, `SKSEPlugin_Query`, `SKSEPlugin_Load`; version block: `versionIndependence = 0`, compatible runtimes 1.6.1170, 1.6.1179.1 (GOG) and 1.7.104 (SE 1.5.97 is accepted through `SKSEPlugin_Query`). The compiled replacement does the same memory operations, calls and returns as 1.0.1's. |
-| Unit tests | `locktest` 61 checks (lock model, both runtimes' behaviour); `runtimetest` 84 checks. All passing. |
+| Unit tests | `locktest` 61 checks (lock model, both runtimes' behaviour); `runtimetest` 105 checks (1.2.1, with the 1.6.1179 table). All passing. |
 | Debugger | The freeze snapshot that found the deadlock (AE, 2026-10-09). |
 | In game | 1.0.x on 1.6.1170. 1.1.0 on 1.5.97: released as an optional file on 2026-10-17. 1.2.0 on 1.7.104 (2026-12-15): `installed at SkyrimSE+818C50`, played without issues; the freeze itself hasn't been seen there yet. |
