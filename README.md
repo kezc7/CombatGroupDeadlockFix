@@ -8,7 +8,7 @@ An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.6.1179 (GOG), AE 1.7.104 and SE 1.
 
 **AE 1.7.104 (from 1.2.0):** installed and played without issues; the freeze itself hasn't been seen there yet. 1.7.104 uses 1.6.1170's Address Library IDs. The replaced function, the game's lock functions and both sides of the deadlock were read from the running 1.7.104 game and compared with 1.6.1170's, also read from a running game: the same code, instruction for instruction. See [docs/TECHNICAL.md](docs/TECHNICAL.md#ae-17104).
 
-**GOG AE 1.6.1179 (from 1.2.1):** not yet played. 1.6.1179 uses 1.6.1170's Address Library IDs for everything this fix touches. The GOG exe has no Steam wrapper, so its code was read from disk: the replaced function and the game's lock functions are 1.6.1170's code, only placed differently. See [docs/TECHNICAL.md](docs/TECHNICAL.md#gog-ae-161179).
+**GOG AE 1.6.1179 (from 1.2.1):** first played on 20 Dec 2026, about 20 minutes: it installs at `SkyrimSE+806020` and the game didn't crash. It never had to wait, so the freeze itself hasn't been seen there yet. 1.6.1179 uses 1.6.1170's Address Library IDs for everything this fix touches. The GOG exe has no Steam wrapper, so its code was read from disk: the replaced function and the game's lock functions are 1.6.1170's code, only placed differently. See [docs/TECHNICAL.md](docs/TECHNICAL.md#gog-ae-161179).
 
 ## The freeze
 
