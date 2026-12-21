@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2 - GOG 1.6.659 Experimental (2026-12-21)
+
+- Experimental build: also runs on GOG Skyrim AE 1.6.659.
+
 ## 1.2.1 (2026-12-19)
 
 - Supports the GOG release of Skyrim AE (1.6.1179).

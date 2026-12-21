@@ -1,4 +1,5 @@
 // Combat Group Deadlock Fix (Skyrim AE 1.6.1170, GOG AE 1.6.1179, AE 1.7.104 and SE 1.5.97, SKSE).
+// This build also runs on GOG AE 1.6.659: an experimental variant, labelled as such in its log.
 //
 // A vanilla engine deadlock, traced in the author's game on 2026-10-09 (a debugger
 // snapshot of the frozen process, then the code read from the running game):
@@ -47,6 +48,12 @@
 // wrapper, so its code was read from disk: the check and the lock functions
 // are 1.6.1170's code with the same IDs and offsets, only placed differently
 // (GameFingerprints.h). It gets its own table and is handled like 1.6.1170.
+//
+// 1.2.2 GOG 1.6.659 Experimental (2026-12-21): GOG AE 1.6.659 as well, in a
+// separate build. Its code was read from disk the same way: the check, the
+// lock functions and both sides of the deadlock are 1.6.1170's code with the
+// same IDs and offsets (GameFingerprints.h). Its own table, handled like
+// 1.6.1170.
 
 #include "pch.h"
 
@@ -62,11 +69,14 @@
 namespace
 {
     constexpr std::string_view kName = "CombatGroupDeadlockFix";
-    constexpr REL::Version kVersion{ 1, 2, 1, 0 };
+    constexpr REL::Version kVersion{ 1, 2, 2, 0 };
+    constexpr std::string_view kVariant = "GOG 1.6.659 Experimental";
     // GOG 1.6.1179 as GOG's SKSE reports and compares it: 1.6.1179.1 (010649B1), the last part being
     // its runtime type (1 = GOG). CommonLib's SKSE::RUNTIME_1_6_1179 is 1.6.1179.0, which it never
     // reports. The Address Library file follows the exe's own version, 1.6.1179.0, as usual.
     constexpr REL::Version kAEGOG{ 1, 6, 1179, 1 };
+    // GOG 1.6.659, the same way: GOG's SKSE 2.2.3 is expected to report it as 1.6.659.1 (01062931).
+    constexpr REL::Version kAEGOG659{ 1, 6, 659, 1 };
     constexpr REL::Version kAE17{ 1, 7, 104, 0 };  // not in CommonLib's SKSE/Version.h
 
     // Half a second: far beyond any write hold in normal play (a hold that
@@ -228,7 +238,7 @@ namespace
         version.AuthorName("KezC7");
         // The AE loader reads this: only the AE runtimes this was verified on.
         // (The SE loader asks SKSEPlugin_Query instead.)
-        version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170, kAEGOG, kAE17 });
+        version.CompatibleVersions({ SKSE::RUNTIME_SSE_1_6_1170, kAEGOG, kAEGOG659, kAE17 });
         version.UsesNoStructs();
         return version;
     }
@@ -252,7 +262,8 @@ extern "C" __declspec(dllexport) bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadIn
     // SKSE::Init, which would load the Address Library for whatever runtime
     // this is. (SKSE's own log records the plugin as not loaded.)
     const auto runtime = a_skse->RuntimeVersion();
-    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != kAEGOG && runtime != kAE17 && runtime != SKSE::RUNTIME_SSE_1_5_97) {
+    if (runtime != SKSE::RUNTIME_SSE_1_6_1170 && runtime != kAEGOG && runtime != kAEGOG659 && runtime != kAE17 &&
+        runtime != SKSE::RUNTIME_SSE_1_5_97) {
         return false;
     }
     const auto* table = cgdf::code::ForGame(runtime.major(), runtime.minor(), runtime.patch());
@@ -266,7 +277,7 @@ extern "C" __declspec(dllexport) bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadIn
         // the PE header's timestamp and image size differ between builds.
         const auto base = REL::Module::get().base();
         const auto nt = base + *reinterpret_cast<const std::uint32_t*>(base + 0x3C);
-        SKSE::log::info("on Skyrim {} (SkyrimSE.exe: PE timestamp {:08X}, image size {:X})", runtime.string("."),
+        SKSE::log::info("{} build, on Skyrim {} (SkyrimSE.exe: PE timestamp {:08X}, image size {:X})", kVariant, runtime.string("."),
                         *reinterpret_cast<const std::uint32_t*>(nt + 8), *reinterpret_cast<const std::uint32_t*>(nt + 24 + 56));
     }
     Install(*table);

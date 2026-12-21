@@ -1,8 +1,8 @@
 # Combat Group Deadlock Fix: technical notes
 
-> Version names: "1.0" and "1.1" (two parts) in this document are development builds: the private build of 2026-10-09 and the audited code, released publicly as **1.0.0**. Release numbers have three parts: 1.0.0, 1.0.1, **1.1.0**, which adds SE 1.5.97, **1.2.0**, which adds AE 1.7.104, and **1.2.1**, which adds GOG AE 1.6.1179.
+> Version names: "1.0" and "1.1" (two parts) in this document are development builds: the private build of 2026-10-09 and the audited code, released publicly as **1.0.0**. Release numbers have three parts: 1.0.0, 1.0.1, **1.1.0**, which adds SE 1.5.97, **1.2.0**, which adds AE 1.7.104, and **1.2.1**, which adds GOG AE 1.6.1179. **1.2.2 - GOG 1.6.659 Experimental** is a separate, unreleased build that adds GOG AE 1.6.659.
 
-Skyrim AE **1.6.1170**, from 1.1.0 SE **1.5.97**, from 1.2.0 AE **1.7.104**, and from 1.2.1 GOG AE **1.6.1179**, from one DLL. Nothing else. Every number written as an ID is an Address Library ID for its runtime; RVAs are offsets from the start of the executable. Sections before [SE 1.5.97](#se-1597) use AE IDs.
+Skyrim AE **1.6.1170**, from 1.1.0 SE **1.5.97**, from 1.2.0 AE **1.7.104**, and from 1.2.1 GOG AE **1.6.1179**, from one DLL; the experimental 1.2.2 build also GOG AE **1.6.659**. Nothing else. Every number written as an ID is an Address Library ID for its runtime; RVAs are offsets from the start of the executable. Sections before [SE 1.5.97](#se-1597) use AE IDs.
 
 ## How this was established
 
@@ -211,10 +211,30 @@ The two sides of the deadlock (thread A and thread B above) were not compared on
 
 GOG's SKSE reports this runtime as `1.6.1179.1` (packed `010649B1`; its own log says `2.2.6 010649B1`), so that is the value the version data declares and `SKSEPlugin_Load` checks. The Address Library file is picked from the exe's own version, `1.6.1179.0` (`versionlib-1-6-1179-0.bin`). The log's first line says `on Skyrim 1.6.1179.1`.
 
+## GOG AE 1.6.659 (experimental build)
+
+1.2.2 - GOG 1.6.659 Experimental is a separate build for a GOG install downgraded to 1.6.659 (`SkyrimSE.exe` file version 1.6.659.0, SHA-256 `ed933efcf099e5bbe3c3bc812f9ca67717c991a92badf34c3d6f6037f7693c9e`, PE timestamp `6333D7E7`, image size `3761000`). It has no Steam wrapper either, so on 2026-12-21 its code was read from disk, with IDs from Address Library v13's `versionlib-1-6-659-0.bin` (416,102 entries, not a superset of 1.6.1170's). Every ID this fix uses is in it: `44706` (`0x7A99E0`), `68233`, `68234`, `68239`, `68240`, `37476`.
+
+Each function's 1.6.659 bytes were compared two ways: pointed back at 1.6.1170's addresses as for 1.6.1179 (calls and data by Address Library ID, `GetCurrentThreadId` and `Sleep` by import name), and pointed at 1.6.1179's addresses and compared with the 1.6.1179 exe's own bytes.
+
+| ID | Length | 1.6.659 as it is (FNV-1a 64) | Rebuilt as 1.6.1170 | Against 1.6.1179 |
+|---|---|---|---|---|
+| `44706` (the check) | `0xA6` | `E891E0CE6838FCAA`; RVA `0x7A99E0`. Calls at `+0x2E`, `+0x3C`, `+0x8C` reach `68233`, `37476`, `68239` | `3239568B6498E700` (= 1.6.1170) | the same bytes |
+| `68233` `LockForRead` | `0x70` | `C3DF32B449B6F0BD` (imports moved) | `9A7F003A00887109` (= 1.6.1170) | the same bytes |
+| `68234` `LockForWrite` | `0x7E` | `8F908E8865E0EE73` (imports moved) | `9B15381233F14F43` (= 1.6.1170) | the same bytes |
+| `68239` `UnlockForRead` | `0x05` | `B9FF0DCD992A3E6A`, the same bytes | the same | the same bytes |
+| `68240` `UnlockForWrite` | `0x1A` | `2A3217348DDE53B5`, the same bytes | the same | the same bytes |
+
+Unlike on 1.6.1179, both sides of the deadlock could be compared, because the 1.6.1179 exe is readable too: the handle helper `37476` and `44704`, `39515`, `39578`, `37534`, `37533`, `38571`, `27293`, `37759`, `33228`, `38561` and `28722` are each 1.6.1179's whole function, byte for byte once pointed at the same targets. The one difference is in `39578`, which loads a float constant from ID `188633` on 1.6.659 and `470032` on 1.6.1179; both hold 30.0. So the deadlock is expected on 1.6.659 as on 1.6.1170. It hasn't been seen there, and this build hasn't been run there.
+
+GOG's SKSE for 1.6.659 is the 2.2.3 GOG build. By the 1.6.1179 rule (the runtime type, 1, in the last part), it is expected to report `1.6.659.1`, packed `01062931`, and that is what the version data declares and `SKSEPlugin_Load` checks. That build of SKSE hasn't been read here: if it reports another value, the AE loader won't load this plugin, and `skse64.log` says so. The Address Library file follows the exe's own version, `1.6.659.0`. The log line after SKSE's says `GOG 1.6.659 Experimental build, on Skyrim 1.6.659.1 (SkyrimSE.exe: PE timestamp 6333D7E7, image size 3761000)`, then `installed at SkyrimSE+7A99E0 (ID 44706, AE 1.6.659)`.
+
+CommonLib on 1.6.659: minor version 6 makes it the AE runtime, so it loads `versionlib-1-6-659-0.bin` (format 2); the 1.7.99-gated relocations are off. `SKSE::Init`, `write_branch` and `PluginVersionData` use no ID.
+
 ## Install checks
 
 All of these must pass, or nothing is patched and each failed check is logged:
-- The plugin loads only on 1.6.1170, 1.6.1179, 1.7.104 and 1.5.97. The AE loader reads `SKSEPlugin_Version`, which declares 1.6.1170, 1.6.1179 and 1.7.104 as its compatible runtimes (1.6.1179 as `1.6.1179.1`, packed `010649B1`: GOG's SKSE puts its runtime type, 1, in the last part and compares the packed value exactly), with no Address Library version independence. The SE loader asks `SKSEPlugin_Query`, which accepts only 1.5.97 (and not the editor). `SKSEPlugin_Load` checks the runtime again, exactly, before anything else, and picks that runtime's table.
+- The plugin loads only on 1.6.1170, 1.6.1179, 1.7.104 and 1.5.97, and in the experimental 1.2.2 build on 1.6.659 (declared as `1.6.659.1`, packed `01062931`). The AE loader reads `SKSEPlugin_Version`, which declares 1.6.1170, 1.6.1179 and 1.7.104 as its compatible runtimes (1.6.1179 as `1.6.1179.1`, packed `010649B1`: GOG's SKSE puts its runtime type, 1, in the last part and compares the packed value exactly), with no Address Library version independence. The SE loader asks `SKSEPlugin_Query`, which accepts only 1.5.97 (and not the editor). `SKSEPlugin_Load` checks the runtime again, exactly, before anything else, and picks that runtime's table.
 - The check's fingerprint (all `0xA6` bytes) matches: `44706` on AE (each build's own hash), `43484` on SE.
 - Its three calls go to that runtime's `LockForRead`, handle helper and `UnlockForRead`.
 - The fingerprints of all four lock functions match. The replacement shares their protocol, so if another mod changed any of them, the plugin must not install.
@@ -265,9 +285,10 @@ IDs, lengths and hashes only; no game code. It checks:
 - the AE table is exactly 1.0.1's (so AE behaviour is unchanged);
 - the SE table holds the probe's values;
 - the call offsets lie inside the check, in order;
-- a table is picked for 1.6.1170, 1.6.1179, 1.7.104 and 1.5.97 only (not 1.6.640, 1.6.659, 1.6.1130, 1.5.80, 1.5.39, VR 1.4.15, 1.7.99 or 1.7.105);
+- a table is picked for 1.6.1170, 1.6.1179, 1.6.659 (experimental build), 1.7.104 and 1.5.97 only (not 1.6.640, 1.6.629, 1.6.1130, 1.5.80, 1.5.39, VR 1.4.15, 1.7.99 or 1.7.105);
 - the 1.7.104 table holds the values in [AE 1.7.104](#ae-17104);
 - the 1.6.1179 table holds the values in [GOG AE 1.6.1179](#gog-ae-161179), with 1.6.1170's IDs and lengths;
+- the 1.6.659 table holds the values in [GOG AE 1.6.659](#gog-ae-16659-experimental-build), with 1.6.1170's IDs and lengths;
 - SE's `UnlockForWrite` condition equals AE's for all 2^32 counts;
 - the hook decoder reads every jump form above, from made-up bytes;
 - the explanations, run on hooks and code the test builds in its own memory (an SKSE-style trampoline, `mov rax; jmp rax`, `mov rdx; jmp rdx`, a hook into runtime-generated code, a rewritten call site, plain different code, a jump to unmapped memory), name the right DLL, describe the runtime code, or say the code differs.
@@ -281,7 +302,7 @@ xmake run runtimetest
 
 Use 1.6.1170, 1.6.1179 (GOG), 1.7.104 or 1.5.97 with SKSE and Address Library. On 1.6.1179, 1.7.104 and 1.5.97 every step matters more: they have had far less play. Keep `CombatGroupDeadlockFix.log` from each session.
 
-1. **Install check.** Load a save. The log shows `installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170)` on 1.6.1170, `installed at SkyrimSE+806020 (ID 44706, AE 1.6.1179)` on GOG 1.6.1179, `installed at SkyrimSE+818C50 (ID 44706, AE 1.7.104)` on 1.7.104, or `installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97)` on SE, and no errors. Repeat with the plugin removed, and with it on a different runtime: SKSE's own log should show it isn't loaded there.
+1. **Install check.** Load a save. The log shows `installed at SkyrimSE+803DF0 (ID 44706, AE 1.6.1170)` on 1.6.1170, `installed at SkyrimSE+806020 (ID 44706, AE 1.6.1179)` on GOG 1.6.1179, `installed at SkyrimSE+7A99E0 (ID 44706, AE 1.6.659)` on GOG 1.6.659 (experimental build), `installed at SkyrimSE+818C50 (ID 44706, AE 1.7.104)` on 1.7.104, or `installed at SkyrimSE+76A5E0 (ID 43484, SE 1.5.97)` on SE, and no errors. Repeat with the plugin removed, and with it on a different runtime: SKSE's own log should show it isn't loaded there.
 2. **Large battles.** Run 20 or more NPCs against each other: Whiterun or Solitude civil war sieges, a giant camp with followers, or summoned armies. Run 10 or more battles.
 3. **Followers.** Use 3 or more followers (if a follower framework allows it), entering and leaving combat repeatedly.
 4. **Combat start and end.** Aggro and flee repeatedly; yield, use calm effects, and fight in stealth (detection changes).
@@ -318,6 +339,7 @@ pwsh -File scripts\package.ps1
 |---|---|
 | Source review | All of `src/` and `tests/`, plus the CommonLib parts used (`SKSE::Init`, `Trampoline::write_branch`, `PluginVersionData`). |
 | Static (GOG 1.6.1179, from disk) | The check and the four lock functions, rebuilt as 1.6.1170's ([GOG AE 1.6.1179](#gog-ae-161179)). |
+| Static (GOG 1.6.659, from disk) | The check, the four lock functions, the handle helper and both sides of the deadlock, against 1.6.1170's hashes and 1.6.1179's bytes ([GOG AE 1.6.659](#gog-ae-16659-experimental-build)). Experimental build only. |
 | Static (AE, 1.0.0 audit) | Lock functions, the check, its callers and the deadlock chain, from the decrypted 1.6.1170 code (no longer done). |
 | Probe (log-only, in game) | AE 1.6.1170: every value used here, self-check PASS (15 checks). SE 1.5.97: the tables and the deadlock chain in [SE 1.5.97](#se-1597). |
 | Built DLL | Exports `SKSEPlugin_Version`, `SKSEPlugin_Query`, `SKSEPlugin_Load`; version block: `versionIndependence = 0`, compatible runtimes 1.6.1170, 1.6.1179.1 (GOG) and 1.7.104 (SE 1.5.97 is accepted through `SKSEPlugin_Query`). The compiled replacement does the same memory operations, calls and returns as 1.0.1's. |

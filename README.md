@@ -1,6 +1,8 @@
-# Combat Group Deadlock Fix
+# Combat Group Deadlock Fix 1.2.2 - GOG 1.6.659 Experimental
 
-An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.6.1179 (GOG), AE 1.7.104 and SE 1.5.97** (one DLL) that fixes a vanilla engine freeze (a deadlock) that can happen as a fight breaks out.
+An SKSE plugin for **Skyrim AE 1.6.1170, AE 1.6.1179 (GOG), AE 1.7.104 and SE 1.5.97** (one DLL) that fixes a vanilla engine freeze (a deadlock) that can happen as a fight breaks out. This build also runs on **GOG AE 1.6.659**.
+
+**This build is experimental.** I made it for a GOG install downgraded to 1.6.659, for testing. On every other version it does exactly what 1.2.1 does; if you aren't on GOG 1.6.659, use 1.2.1. It is built for GOG 1.6.659 with SKSE 2.2.3 for GOG and Address Library for SKSE Plugins (the All in One / AE file, which has `versionlib-1-6-659-0.bin`). I checked the replaced function, the game's lock functions and both sides of the freeze against the 1.6.659 `SkyrimSE.exe` on disk: the same code as 1.6.1170 and 1.6.1179, only placed differently ([docs/TECHNICAL.md](docs/TECHNICAL.md#gog-ae-16659-experimental-build)). I haven't run it in a game yet. Please send back `skse64.log` and `CombatGroupDeadlockFix.log` from `Documents\My Games\Skyrim Special Edition GOG\SKSE\`.
 
 **Status: new.** The lock code and the replaced function have been verified against the 1.6.1170 code, and the lock is tested against a model of the game's lock. The freeze was traced in a real game; reports of the fix stepping in are welcome.
 
@@ -23,7 +25,7 @@ That check is replaced by the same check, made the same way, with one difference
 
 ## Requirements
 
-- Skyrim **1.6.1170**, **1.6.1179** (GOG), **1.7.104** or **1.5.97** exactly (not 1.6.640, 1.6.1130, other 1.7 builds or VR)
+- Skyrim **1.6.1170**, **1.6.1179** (GOG), **1.7.104** or **1.5.97** exactly, or **1.6.659** (GOG) with this experimental build (not 1.6.640, 1.6.1130, other 1.7 builds or VR)
 - [SKSE64](https://skse.silverlock.org/) for your version
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444) for your version (AE or SE)
 
